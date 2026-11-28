@@ -131,18 +131,22 @@ var e,t;e=this,t=function(){"use strict";function e(e,t){var n=Object.keys(e);if
     <div class="entry-page" id="entry-page"></div>
   </div>
 
-  <div id="lightbox" onclick="closeLightbox()">
-    <button class="lb-close" onclick="event.stopPropagation();closeLightbox()">✕</button>
-    <span class="lb-counter"></span>
-    <button class="lb-arrow prev" onclick="event.stopPropagation();lightboxNav(-1)">‹</button>
-    <button class="lb-arrow next" onclick="event.stopPropagation();lightboxNav(1)">›</button>
-    <div class="lb-img-wrap" onclick="event.stopPropagation()"><img src="" alt=""></div>
-    <div class="lb-info" onclick="event.stopPropagation()">
+  <div id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lb-title" onclick="closeLightbox()">
+    <div class="lb-top" onclick="event.stopPropagation()">
       <div class="lb-info-text">
-        <div class="lb-info-title"></div>
+        <div class="lb-info-title" id="lb-title"></div>
         <div class="lb-info-sub"><span class="lb-game-pill"></span><span class="lb-by"></span><span class="lb-votes"></span></div>
       </div>
+      <span class="lb-counter" aria-live="polite"></span>
+      <a class="lb-open" target="_blank" rel="noopener">Open original</a>
+      <button type="button" class="lb-close" aria-label="Close" onclick="closeLightbox()">✕</button>
     </div>
+    <div class="lb-stage">
+      <button type="button" class="lb-arrow prev" aria-label="Previous image" onclick="event.stopPropagation();lightboxNav(-1)">‹</button>
+      <div class="lb-img-wrap"><img src="" alt="" onclick="event.stopPropagation()"></div>
+      <button type="button" class="lb-arrow next" aria-label="Next image" onclick="event.stopPropagation();lightboxNav(1)">›</button>
+    </div>
+    <div class="lb-thumbs" onclick="event.stopPropagation()"></div>
   </div>
 
   <nav class="bottom-nav" aria-label="Sections">
@@ -229,6 +233,8 @@ let _galFiltered    = [];
 let _galLbIdx       = -1;
 let _galObserver    = null;
 let _arcObserver    = null;
+let galSort         = 'default';
+let _lb             = null;  // open lightbox: source list, entry index, image index
 let _openId         = null;  // item currently on the item page
 let _lightboxOpen   = false;
 let curMode         = 'archive'; // 'archive' | 'gallery'
@@ -783,7 +789,7 @@ function buildCarousel(imgs) {
 
   const slides = imgs.map((src, i) =>
     `<div class="c-slide${i===0?' active':''}">
-      <img src="${src}" alt="Screenshot ${i+1}" onload="_carouselSync()" onerror="slideErrFallback(this)">
+      <img src="${src}" alt="Screenshot ${i+1}" onclick="openEntryLightbox()" onload="_carouselSync()" onerror="slideErrFallback(this)">
     </div>`
   ).join('');
 
@@ -795,6 +801,7 @@ function buildCarousel(imgs) {
   return `<div class="carousel">${btns}
     <div class="c-track" id="c-track">${slides}</div>
     ${counter}
+    <button type="button" class="c-zoom" onclick="openEntryLightbox()">⤢ Enlarge</button>
   </div>
   <div class="c-thumbs" id="c-thumbs" hidden></div>`;
 }
@@ -814,6 +821,7 @@ function _carouselSync() {
   slides.forEach((s, j) => s.classList.toggle('active', j === _slide));
   const cc = document.getElementById('c-count');
   const multi = n > 1;
+  document.querySelectorAll('.c-zoom').forEach(x => x.hidden = ![...slides].some(s => s.querySelector('img')));
   document.querySelectorAll('.c-btn').forEach(x => x.style.display = multi ? '' : 'none');
   if (cc) {
     cc.textContent = `${_slide + 1} / ${n}`;
@@ -947,7 +955,7 @@ function resetDemosFilters() {
 }
 function setDemosSort(col) {
   if (demoSortCol === col) { demoSortDir *= -1; }
-  else { demoSortCol = col; demoSortDir = (col === 'dl' || col === 'size') ? -1 : 1; }
+  else { demoSortCol = col; demoSortDir = ['dl','size','new'].includes(col) ? -1 : 1; }
   renderDemos();
 }
 function setDemosCat(cat) {
@@ -958,68 +966,67 @@ function setDemosCat(cat) {
 
 function toggleDemoRow(id) {
   const detail = document.getElementById('demo-det-' + id);
-  const row    = document.getElementById('demo-row-' + id);
-  if (!detail || !row) return;
-  const opening = detail.style.display === 'none';
-  document.querySelectorAll('.demo-detail').forEach(d => d.style.display = 'none');
-  document.querySelectorAll('.demo-row').forEach(r => r.classList.remove('open'));
-  if (opening) {
-    detail.style.display = 'block';
-    row.classList.add('open');
-    curDemoId = id;
-  } else {
-    curDemoId = null;
-  }
+  if (!detail) return;
+  const opening = detail.hidden;
+  document.querySelectorAll('.demo-row').forEach(r => {
+    const on = opening && r.id === 'demo-row-' + id;
+    r.classList.toggle('open', on);
+    r.querySelector('.demo-open').setAttribute('aria-expanded', on);
+    r.querySelector('.demo-detail').hidden = !on;
+  });
+  curDemoId = opening ? id : null;
 }
+
+// "January 10, 2019, 9:56 am" → timestamp of that day
+const demoDate = e => Date.parse(((e.upload_date||'').match(/^\w+ \d{1,2}, \d{4}/)||[''])[0]) || 0;
+const splitList = s => (s||'').split(',').map(x => x.trim()).filter(Boolean);
+const shortList = (list, n) => list.slice(0,n).join(', ') + (list.length > n ? ` +${list.length-n}` : '');
+const DL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
 
 function renderDemoRow(e) {
   const cat = normDemoCat(e.category);
-  const catClass = cat.toLowerCase();
-  const weapons = (e.weapons||'').split(',').map(s => s.trim()).filter(Boolean);
-  const maps    = (e.maps||'').split(',').map(s => s.trim()).filter(Boolean);
+  const badge = `<span class="demo-badge ${cat.toLowerCase()}">${cat}</span>`;
+  const weapons = splitList(e.weapons), maps = splitList(e.maps);
   const dl      = demoDlUrl(e);
   const isOpen  = curDemoId === e.id;
+  const player  = (e.frags_by||'').trim() || (e.author||'').trim();
+  const ext     = e.local_file ? '.' + e.local_file.split('.').pop() : '';
+  const pills   = list => list.map(x => `<span class="demo-pill">${esc(x)}</span>`).join('') || '<span class="demo-none">—</span>';
+  const field   = (label, html) => `<div><div class="demo-dl-lbl">${label}</div>${html}</div>`;
+  const stat    = (label, v) => `<div class="stat"><div class="stat-l">${label}</div><div class="stat-v">${v}</div></div>`;
 
-  const weaponsShort = weapons.slice(0,3).join(', ') + (weapons.length > 3 ? ` +${weapons.length-3}` : '');
-  const mapsShort    = maps.slice(0,2).join(', ')    + (maps.length    > 2 ? ` +${maps.length-2}`    : '');
-  const fragBy       = (e.frags_by||'').trim() && e.frags_by !== e.author ? e.frags_by : null;
-  const weaponPills  = weapons.map(w => `<span class="demo-pill">${esc(w)}</span>`).join('');
-  const mapPills     = maps.map(m => `<span class="demo-pill">${esc(m)}</span>`).join('');
-
-  return `<div class="demo-row${isOpen?' open':''}" id="demo-row-${e.id}" onclick="toggleDemoRow('${e.id}')">
-  <div class="demo-cols">
-    <div class="demo-col-title">${esc(e.title)}</div>
-    <div class="demo-col-author">${esc(e.author||'—')}</div>
-    <div class="demo-col-game">${esc(e.game_code||'—')}</div>
-    <div><span class="demo-badge ${catClass}">${cat}</span></div>
-    <div class="demo-col-maps">${esc(mapsShort||'—')}</div>
-    <div class="demo-col-weapons">${esc(weaponsShort||'—')}</div>
-    <div class="demo-col-size">${esc(e.file_size||'—')}</div>
-    <div class="demo-col-dl">${(e.downloads||0).toLocaleString()}</div>
-    <div class="demo-chevron">›</div>
+  return `<div class="demo-row${isOpen?' open':''}" id="demo-row-${e.id}">
+  <div class="demo-cols" onclick="toggleDemoRow('${e.id}')">
+    <button type="button" class="demo-open" aria-expanded="${isOpen}" aria-controls="demo-det-${e.id}">
+      <span class="demo-col-title">${esc(e.title)}</span>
+      <span class="demo-sub"><span class="demo-sub-cat">${badge}</span>${esc([player, ext, e.file_size].filter(Boolean).join(' · '))}</span>
+    </button>
+    <div class="dc-game">${esc(e.game_code||'—')}</div>
+    <div class="dc-cat">${badge}</div>
+    <div class="dc-maps">${esc(shortList(maps,2)||'—')}</div>
+    <div class="dc-player">${esc(player||'—')}</div>
+    <div class="dc-dl">${(e.downloads||0).toLocaleString()}</div>
+    ${dl ? `<a class="demo-get" href="${dl}" target="_blank" aria-label="Download ${esc(e.title)}" onclick="event.stopPropagation()">${DL_ICON}<span>Download</span></a>`
+         : '<span class="demo-none">Unavailable</span>'}
   </div>
-  <div class="demo-detail" id="demo-det-${e.id}" style="display:${isOpen?'block':'none'}">
+  <div class="demo-detail" id="demo-det-${e.id}"${isOpen?'':' hidden'}>
     <div class="demo-detail-grid">
-      <div style="display:flex;flex-direction:column;gap:12px">
-        ${fragBy ? `<div><div class="demo-dl-lbl">Frags by</div><div style="font-size:14px;color:var(--text)">${esc(fragBy)}</div></div>` : ''}
-        <div><div class="demo-dl-lbl">Weapons</div><div class="demo-pills">${weaponPills||'<span style="color:var(--muted);font-size:13px">—</span>'}</div></div>
-        <div><div class="demo-dl-lbl">Maps</div><div class="demo-pills">${mapPills||'<span style="color:var(--muted);font-size:13px">—</span>'}</div></div>
+      <div class="demo-fields">
+        ${field('Author', esc(e.author||'—'))}
+        ${e.uploader && e.uploader !== e.author ? field('Uploader', esc(e.uploader)) : ''}
+        ${field('Weapons', `<div class="demo-pills">${pills(weapons)}</div>`)}
+        ${field('Maps', `<div class="demo-pills">${pills(maps)}</div>`)}
+        ${e.upload_date ? field('Uploaded', esc(e.upload_date)) : ''}
       </div>
       <div>
-        <div class="demo-stats-row">
-          <div class="demo-stat"><div class="stat-l">Downloads</div><div class="stat-v">${(e.downloads||0).toLocaleString()}</div></div>
-          <div class="demo-stat"><div class="stat-l">Unique</div><div class="stat-v">${(e.unique_downloads||0).toLocaleString()}</div></div>
-          <div class="demo-stat"><div class="stat-l">Rating</div><div class="stat-v accent">${e.rating||'—'}/10</div></div>
-          <div class="demo-stat"><div class="stat-l">Votes</div><div class="stat-v">${e.votes||0}</div></div>
+        <div class="stats-hdr"><h3>CFGFactory stats</h3><div class="stats-div"></div><span class="stats-note">snapshot · ${SNAPSHOT_DATE}</span></div>
+        <div class="demo-stats">
+          ${stat('Downloads', (e.downloads||0).toLocaleString())}
+          ${stat('Unique', (e.unique_downloads||0).toLocaleString())}
+          ${stat('Rating', `${e.rating||'—'}/10`)}
+          ${stat('Votes', e.votes||0)}
         </div>
-        ${e.upload_date ? `<div style="font-size:11px;color:var(--muted);margin-top:10px;font-family:'PT Mono',monospace">${esc(e.upload_date)}</div>` : ''}
       </div>
-      ${dl
-        ? `<a class="btn-demo-dl" href="${dl}" target="_blank" onclick="event.stopPropagation()">
-             <svg viewBox="0 0 24 24" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-             Download${e.file_size ? `<span style="font-size:11px;opacity:.6;margin-left:2px">${esc(e.file_size)}</span>` : ''}
-           </a>`
-        : `<div style="font-size:13px;color:var(--muted);padding:9px 0">File unavailable</div>`}
     </div>
   </div>
 </div>`;
@@ -1038,20 +1045,23 @@ function renderDemos() {
   const catCounts = {};
   gameItems.forEach(e => { const c = normDemoCat(e.category); catCounts[c] = (catCounts[c]||0) + 1; });
 
-  const gamePills = DEMOS_GAMES.map(g => {
-    const cnt = g === 'All' ? DEMOS_DATA.length : DEMOS_DATA.filter(e => e.game_code === g).length;
-    return `<span class="gal-pill${demosCurGame===g?' on':''}" onclick="setDemosCurGame('${g}')">${g}<span style="font-size:11px;opacity:.5;margin-left:5px">${cnt}</span></span>`;
-  }).join('');
+  const chip = (on, onclick, label, n) =>
+    `<button type="button" class="gal-pill${on?' on':''}" aria-pressed="${on}" onclick="${onclick}">${label}${n === undefined ? '' : `<span class="pill-n">${n}</span>`}</button>`;
+  const group = (label, chips) => `<div class="chip-group" role="group" aria-label="${label}"><span class="tb-label">${label}</span>${chips}</div>`;
 
-  const catPills = DEMO_CATS.map(c => {
-    const cnt = c === 'All' ? gameItems.length : (catCounts[c]||0);
-    if (c !== 'All' && !cnt) return '';
-    return `<span class="demo-fc${demosCat===c?' on':''}" onclick="event.stopPropagation();setDemosCat('${c}')">${c}<span style="font-size:11px;opacity:.5;margin-left:5px">${cnt}</span></span>`;
-  }).join('');
+  const gamePills = DEMOS_GAMES.map(g => chip(demosCurGame===g, `setDemosCurGame('${g}')`, g,
+    g === 'All' ? DEMOS_DATA.length : DEMOS_DATA.filter(e => e.game_code === g).length)).join('');
+  const catPills = DEMO_CATS.filter(c => c === 'All' || catCounts[c]).map(c =>
+    chip(demosCat===c, `setDemosCat('${c}')`, c, c === 'All' ? gameItems.length : catCounts[c])).join('');
+  const sortPills = [['dl','Downloads'],['new','Newest'],['title','A–Z'],['size','Size']].map(([k,l]) =>
+    chip(demoSortCol===k, `setDemosSort('${k}')`, l)).join('');
 
   const hasFilters = demosCurGame !== 'All' || demosCat !== 'All';
-  const resetBtn = hasFilters ? `<span class="demo-reset" onclick="resetDemosFilters()">✕ Reset</span>` : '';
-  document.getElementById('demos-pills-slot').innerHTML = `${gamePills}<span class="demos-toolbar-sep"></span>${catPills}${resetBtn}`;
+  const resetBtn = hasFilters ? '<button type="button" class="demo-reset" onclick="resetDemosFilters()">✕ Reset</button>' : '';
+  const slot = document.getElementById('demos-pills-slot');
+  const focused = slot.contains(document.activeElement) ? document.activeElement.getAttribute('onclick') : null;
+  slot.innerHTML = group('Game', gamePills) + group('Type', catPills) + group('Sort', sortPills) + resetBtn;
+  if (focused) [...slot.querySelectorAll('button')].find(x => x.getAttribute('onclick') === focused)?.focus();
 
   let items = demosCat === 'All'
     ? [...gameItems]
@@ -1067,11 +1077,11 @@ function renderDemos() {
     let v = 0;
     switch (demoSortCol) {
       case 'title':   v = (a.title||'').localeCompare(b.title||''); break;
-      case 'author':  v = (a.author||'').localeCompare(b.author||''); break;
+      case 'author':  v = (a.frags_by||a.author||'').localeCompare(b.frags_by||b.author||''); break;
+      case 'new':     v = demoDate(a) - demoDate(b); break;
       case 'game':    v = (a.game_code||'').localeCompare(b.game_code||''); break;
       case 'cat':     v = normDemoCat(a.category).localeCompare(normDemoCat(b.category)); break;
       case 'maps':    v = ((a.maps||'').split(',')[0]||'').trim().localeCompare(((b.maps||'').split(',')[0]||'').trim()); break;
-      case 'weapons': v = ((a.weapons||'').split(',')[0]||'').trim().localeCompare(((b.weapons||'').split(',')[0]||'').trim()); break;
       case 'size':    v = parseSize(a.file_size) - parseSize(b.file_size); break;
       default:        v = (a.downloads||0) - (b.downloads||0);
     }
@@ -1084,9 +1094,9 @@ function renderDemos() {
   function demoHdrCol(label, col) {
     const active = demoSortCol === col;
     const arrow  = active ? (demoSortDir === 1 ? ' ▴' : ' ▾') : '';
-    return `<span class="demos-hdr-col${active?' active':''}" onclick="setDemosSort('${col}')">${label}${arrow}</span>`;
+    return `<button type="button" class="demos-hdr-col hc-${col}${active?' active':''}" onclick="setDemosSort('${col}')">${label}${arrow}</button>`;
   }
-  const hdr = `<div class="demos-hdr">${demoHdrCol('Title','title')}${demoHdrCol('Author','author')}${demoHdrCol('Game','game')}${demoHdrCol('Cat','cat')}${demoHdrCol('Maps','maps')}${demoHdrCol('Weapons','weapons')}${demoHdrCol('Size','size')}${demoHdrCol('DL','dl')}<span></span></div>`;
+  const hdr = `<div class="demos-hdr">${demoHdrCol('Title','title')}${demoHdrCol('Game','game')}${demoHdrCol('Type','cat')}${demoHdrCol('Maps','maps')}${demoHdrCol('Player','author')}${demoHdrCol('DL','dl')}<span></span></div>`;
 
   if (!items.length) {
     document.getElementById('grid').innerHTML = `<div class="demos-wrap">${hdr}<div class="demos-empty">No demos in this category</div></div>`;
@@ -1106,13 +1116,6 @@ function galImgErr(img) {
   const next = ['.jpg','.png'].find(e => !tried.includes(e));
   if (next) { img.dataset.gft = tried.join(','); img.onerror = ()=>galImgErr(img); img.src = base+next; }
   else img.parentNode.innerHTML = '<div class=gal-tile-ph>no image</div>';
-}
-function lbSyncInfo() {
-  const img  = document.querySelector('#lightbox .lb-img-wrap img');
-  const info = document.querySelector('#lightbox .lb-info');
-  if (!img || !info) return;
-  const w = img.getBoundingClientRect().width;
-  if (w > 0) info.style.width = w + 'px';
 }
 function lbImgErr(img) {
   const base = img.src.replace(/\.[^./?#]*$/, '');
@@ -1172,32 +1175,37 @@ function renderAbout() {
     </div>`;
   }).join('');
 
+  const mediaCount = id => document.getElementById(id).textContent;
+
   document.getElementById('grid').innerHTML = `
     <div class="about-wrap">
-      <div class="about-hdr">About cfgarchive.net</div>
+      <h2 class="about-hdr">About cfgarchive.net</h2>
       <div class="about-sub">An archive of CFGFactory.com, which is still online as a read-only community archive.</div>
-
-      <div class="desc-box" style="margin-bottom:14px">
-        <h3>Words from the founders</h3>
-        <p style="color:var(--text2);font-style:italic;line-height:1.7;border-left:2px solid var(--border);padding-left:12px;margin-top:8px">"After 17 incredible years online, we want to share that CFGFactory will be ceasing all operations on 13.03.2026. That will be the final day this site remains active.<br><br>Since 2009, CFGFactory has been more than just a website. It's been a home for creativity, passion, and CoD community. From custom configs and mods to the friendships built along the way, we've achieved something truly special together.<br><br>To everyone who contributed, downloaded, shared, or simply visited, thank you. Your support and enthusiasm made CFGFactory what it was, and we'll always be proud of what we built as a community.<br><br>With gratitude, we'd like to thank you as founders of CFGFactory<br><strong style="color:var(--text);font-style:normal">Koene &amp; bartzz</strong>"</p>
+      <div class="about-links">
+        <button type="button" class="gal-pill" onclick="goBrowse()">Browse configs</button>
+        <button type="button" class="gal-pill" onclick="setDemos()">Demos</button>
+        <button type="button" class="gal-pill" onclick="setGallery()">Screenshots</button>
       </div>
 
       <div class="stats-section">
         <div class="stats-hdr"><h3>Total Archive stats</h3><div class="stats-div"></div><span class="stats-note">snapshot · ${SNAPSHOT_DATE}</span></div>
-        <div class="stats-grid">
+        <div class="about-stats">
           <div class="stat"><div class="stat-l">Entries</div><div class="stat-v accent">13,804</div></div>
           <div class="stat"><div class="stat-l">Files archived</div><div class="stat-v">94,879</div></div>
           <div class="stat"><div class="stat-l">Storage</div><div class="stat-v">~97 GB</div></div>
           <div class="stat"><div class="stat-l">Games covered</div><div class="stat-v">13</div></div>
+          <div class="stat"><div class="stat-l">Demos</div><div class="stat-v">${mediaCount('badge-demos')}</div></div>
+          <div class="stat"><div class="stat-l">Screenshot sets</div><div class="stat-v">${mediaCount('badge-gallery')}</div></div>
         </div>
       </div>
 
-      <div class="meta-box" style="margin-bottom:14px">
-        <h3>Entries by game</h3>
-        ${gameRows}
+      <div class="about-cols">
+        <div class="about-col">
+      <div class="desc-box">
+        <h3>Words from the founders</h3>
+        <p class="founders">"After 17 incredible years online, we want to share that CFGFactory will be ceasing all operations on 13.03.2026. That will be the final day this site remains active.<br><br>Since 2009, CFGFactory has been more than just a website. It's been a home for creativity, passion, and CoD community. From custom configs and mods to the friendships built along the way, we've achieved something truly special together.<br><br>To everyone who contributed, downloaded, shared, or simply visited, thank you. Your support and enthusiasm made CFGFactory what it was, and we'll always be proud of what we built as a community.<br><br>With gratitude, we'd like to thank you as founders of CFGFactory<br><strong style="color:var(--text);font-style:normal">Koene &amp; bartzz</strong>"</p>
       </div>
-
-      <div class="meta-box" style="margin-bottom:14px">
+      <div class="meta-box">
         <h3>Timeline</h3>
         <div class="meta-row"><span class="meta-k">CFGFactory.com domain registered</span><span class="meta-v">13 Mar 2009</span></div>
         <div class="meta-row"><span class="meta-k">Shutdown Announcement</span><span class="meta-v">27 Oct 2025</span></div>
@@ -1206,12 +1214,18 @@ function renderAbout() {
         <div class="meta-row"><span class="meta-k">Data uploaded to Cloudflare for public access</span><span class="meta-v">17 Mar 2026</span></div>
         <div class="meta-row"><span class="meta-k">cfgarchive.net went public</span><span class="meta-v">20 Mar 2026</span></div>
       </div>
-
-      <div class="desc-box" style="margin-bottom:14px">
+      <div class="desc-box">
         <h3>Credits</h3>
         <p>Archive built and maintained by @shaypex. All content belongs to its original creators. Archive was scraped from the original CFGFactory website before the announcement of the torrent link.</p>
       </div>
-
+        </div>
+        <div class="about-col">
+      <div class="meta-box">
+        <h3>Entries by game</h3>
+        ${gameRows}
+      </div>
+        </div>
+      </div>
     </div>`;
   document.getElementById('pagination').innerHTML = '';
 }
@@ -1255,6 +1269,12 @@ function renderGallery() {
   const galQ = (document.getElementById('search').value||'').trim();
   let galBase = galQ && galFuse ? galFuse.search(galQ).map(r => r.item) : GALLERY_DATA;
   _galFiltered = galleryCurGame === 'All' ? [...galBase] : galBase.filter(e => e._game === galleryCurGame);
+  const order = {
+    views:  (a, b) => (+b.views||0) - (+a.views||0),
+    rating: (a, b) => (+b.rating||0) - (+a.rating||0) || (+b.votes||0) - (+a.votes||0),
+    az:     (a, b) => (a.title||'').localeCompare(b.title||''),
+  }[galSort];
+  if (order) _galFiltered.sort(order);
 
   const totalPages = Math.max(1, Math.ceil(_galFiltered.length / galPageSize));
   if (galPage > totalPages) galPage = totalPages;
@@ -1263,13 +1283,21 @@ function renderGallery() {
   const pills = ['All', ...GAL_GAME_ORDER.filter(g => counts[g])]
     .map(g => {
       const cnt = g === 'All' ? GALLERY_DATA.length : counts[g];
-      return `<span class="gal-pill${galleryCurGame===g?' on':''}" onclick="setGalleryCurGame('${g}')">${esc(g)}<span style="font-size:11px;opacity:.5;margin-left:5px">${cnt}</span></span>`;
+      return `<button type="button" class="gal-pill${galleryCurGame===g?' on':''}" aria-pressed="${galleryCurGame===g}" onclick="setGalleryCurGame('${g}')">${esc(g)}<span class="pill-n">${cnt}</span></button>`;
     })
     .join('');
-  const psSizes = [25, 50, 100].map(n =>
-    `<span class="sc${galPageSize===n?' on':''}" onclick="setGalPageSize(${n})">${n}</span>`
+  const sortBtns = [['default','Archive order'],['views','Most viewed'],['rating','Top rated'],['az','A–Z']].map(([k,l]) =>
+    `<button type="button" class="gal-pill${galSort===k?' on':''}" aria-pressed="${galSort===k}" onclick="setGalSort('${k}')">${l}</button>`
   ).join('');
-  const filterBar = `<div class="gallery-filter">${pills}<span class="gal-count">${_galFiltered.length.toLocaleString()} images</span><div class="gal-psz">${psSizes}</div></div>`;
+  const psSizes = [25, 50, 100].map(n =>
+    `<button type="button" class="sc${galPageSize===n?' on':''}" aria-pressed="${galPageSize===n}" onclick="setGalPageSize(${n})">${n}</button>`
+  ).join('');
+  const filterBar = `<div class="gallery-filter">
+    <div class="chip-group" role="group" aria-label="Game"><span class="tb-label">Game</span>${pills}</div>
+    <div class="chip-group" role="group" aria-label="Sort"><span class="tb-label">Sort</span>${sortBtns}</div>
+    <span class="gal-count">${_galFiltered.length.toLocaleString()} screenshot set${_galFiltered.length === 1 ? '' : 's'}</span>
+    <div class="seg" role="group" aria-label="Results per page">${psSizes}</div>
+  </div>`;
 
   if (!_galFiltered.length) {
     document.getElementById('grid').innerHTML = `<div class="gallery-wrap">${filterBar}<div class="gallery-empty">No images</div></div>`;
@@ -1281,16 +1309,16 @@ function renderGallery() {
     const absIdx = (galPage - 1) * galPageSize + i;
     const url = `${GALLERY_R2}/${e.local_images[0]}`;
     const cnt = e.local_images.length;
-    return `<div class="gal-tile" onclick="openLightbox(${absIdx})">` +
-      `<img data-src="${url}" alt="${esc(e.title)}" onerror="galImgErr(this)">` +
+    const by = e.uploader || e.author;
+    return `<button type="button" class="shot-tile" data-idx="${absIdx}" onclick="openLightbox(${absIdx})">` +
+      `<span class="shot-img"><img data-src="${url}" alt="" onerror="galImgErr(this)"></span>` +
       `${cnt > 1 ? `<span class="gal-tile-count">${cnt}</span>` : ''}` +
-      `<div class="gal-overlay"><div><div class="gal-overlay-txt">${esc(e.title)}</div>` +
-      `${e.uploader ? `<div class="gal-overlay-by">${esc(e.uploader)}</div>` : ''}` +
-      `</div></div></div>`;
+      `<span class="shot-label"><span class="shot-title">${esc(e.title)}</span>` +
+      `<span class="shot-by">${esc(e._game)}${by ? ` · by ${esc(by)}` : ''}</span></span></button>`;
   }).join('');
 
   document.getElementById('grid').innerHTML =
-    `<div class="gallery-wrap">${filterBar}<div class="gal-grid">${tiles}</div></div>`;
+    `<div class="gallery-wrap">${filterBar}<div class="shot-grid">${tiles}</div></div>`;
 
   renderPagination(totalPages, galPage, 'setGalPage');
 
@@ -1303,7 +1331,7 @@ function renderGallery() {
       _galObserver.unobserve(entry.target);
     });
   }, { rootMargin: '100px' });
-  document.querySelectorAll('.gal-tile').forEach(tile => _galObserver.observe(tile));
+  document.querySelectorAll('.shot-tile').forEach(tile => _galObserver.observe(tile));
 }
 
 
@@ -1313,62 +1341,106 @@ function setGalPage(p) {
   document.getElementById('grid-scroll').scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+function setGalSort(k) {
+  galSort = k;
+  galPage = 1;
+  renderGallery();
+}
+
 function setGalPageSize(n) {
   galPageSize = n;
   galPage = 1;
   renderGallery();
 }
 
+// A source is { count, get(i) → { title, game, by, votes, urls } }
 function openLightbox(idx) {
-  if (idx < 0 || idx >= _galFiltered.length) return;
-  _galLbIdx = idx;
-  const e   = _galFiltered[idx];
+  const source = {
+    count: _galFiltered.length,
+    get: i => {
+      const e = _galFiltered[i], by = e.uploader || e.author;
+      return {
+        title: e.title || '', game: e._game || e.game_code || '', by: by ? `by ${by}` : '',
+        votes: +e.votes ? `★ ${e.rating} · ${(+e.votes).toLocaleString()} votes` : '',
+        urls: e.local_images.map(p => `${GALLERY_R2}/${p}`),
+      };
+    },
+  };
+  showLightbox(source, idx, 0);
+}
+
+// Item page images, using the addresses the carousel resolved
+function openEntryLightbox() {
+  const e = DATA.find(x => x.id === _openId);
+  const urls = [...document.querySelectorAll('#entry-page .c-slide img')].map(i => i.getAttribute('src'));
+  if (!e || !urls.length) return;
+  const item = { title: e.title || '', game: e.game_code, by: `by ${byline(e)}`, votes: '', urls };
+  showLightbox({ count: 1, get: () => item }, 0, Math.min(_slide, urls.length - 1));
+}
+
+function showLightbox(source, idx, imgIdx) {
+  if (idx < 0 || idx >= source.count) return;
+  const opening = !_lb;
+  const returnTo = opening ? document.activeElement : _lb.returnTo;
+  const item = source.get(idx);
+  if (imgIdx < 0) imgIdx = item.urls.length - 1;
+  _lb = { source, idx, imgIdx, item, returnTo };
+
   const lb  = document.getElementById('lightbox');
   const img = lb.querySelector('.lb-img-wrap img');
+  const url = item.urls[imgIdx];
+  delete img.dataset.gft;
+  img.style.opacity = '';
   img.onerror = () => lbImgErr(img);
-  img.src = `${GALLERY_R2}/${e.local_images[0]}`;
-  img.decode()
-    .then(() => requestAnimationFrame(() => requestAnimationFrame(lbSyncInfo)))
-    .catch(() => setTimeout(lbSyncInfo, 150));
-  img.alt = e.title || '';
-  // preload adjacent images
-  [idx - 1, idx + 1].forEach(i => {
-    if (i >= 0 && i < _galFiltered.length && _galFiltered[i].local_images?.[0]) {
-      const pre = new Image(); pre.src = `${GALLERY_R2}/${_galFiltered[i].local_images[0]}`;
-    }
-  });
-  lb.querySelector('.lb-counter').textContent = `${idx + 1} / ${_galFiltered.length}`;
-  lb.querySelector('.lb-arrow.prev').style.display = idx === 0 ? 'none' : '';
-  lb.querySelector('.lb-arrow.next').style.display = idx === _galFiltered.length - 1 ? 'none' : '';
-  lb.querySelector('.lb-info-title').textContent = e.title || '';
-  lb.querySelector('.lb-game-pill').textContent  = e._game || e.game_code || '';
-  lb.querySelector('.lb-by').textContent = e.uploader ? `by ${e.uploader}` : (e.author ? `by ${e.author}` : '');
-  // Votes/rating + download button — look up matching archive entry
-  const arch = DATA ? DATA.find(x => x.id === e.id) : null;
-  const votesEl = lb.querySelector('.lb-votes');
-  if (votesEl) votesEl.textContent = e.votes ? `★ ${e.rating} · ${e.votes.toLocaleString()} votes` : '';
-  const dlEl = lb.querySelector('.lb-dl-btn');
-  if (dlEl) dlEl.remove();
-  if (arch && arch.has_file && dlUrl(arch)) {
-    const btn = document.createElement('a');
-    btn.className = 'lb-dl-btn';
-    btn.href = dlUrl(arch);
-    btn.target = '_blank';
-    btn.setAttribute('onclick', `countDl('${arch.id}')`);
-    btn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2.5" fill="none"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Download`;
-    lb.querySelector('.lb-info').appendChild(btn);
-  }
+  img.onload  = () => lb.querySelector('.lb-open').href = img.src;
+  img.src = url;
+  img.alt = item.title;
+  lb.querySelector('.lb-open').href = url;
+  // preload the neighbouring image
+  const nextUrl = item.urls[imgIdx + 1] || (idx + 1 < source.count ? source.get(idx + 1).urls[0] : null);
+  if (nextUrl) new Image().src = nextUrl;
+
+  const n = item.urls.length;
+  lb.querySelector('.lb-counter').textContent =
+    [n > 1 ? `Image ${imgIdx + 1} of ${n}` : '', source.count > 1 ? `${idx + 1} / ${source.count}` : ''].filter(Boolean).join(' · ');
+  lb.querySelector('.lb-info-title').textContent = item.title;
+  lb.querySelector('.lb-game-pill').textContent  = item.game;
+  lb.querySelector('.lb-by').textContent         = item.by;
+  lb.querySelector('.lb-votes').textContent      = item.votes;
+  lb.querySelector('.lb-arrow.prev').hidden = idx === 0 && imgIdx === 0;
+  lb.querySelector('.lb-arrow.next').hidden = idx === source.count - 1 && imgIdx === n - 1;
+
+  const thumbs = lb.querySelector('.lb-thumbs');
+  thumbs.hidden = n < 2;
+  const focusedThumb = [...thumbs.children].indexOf(document.activeElement);
+  thumbs.innerHTML = n < 2 ? '' : item.urls.map((u, j) =>
+    `<button type="button" class="c-thumb${j===imgIdx?' on':''}" aria-pressed="${j===imgIdx}" aria-label="Show image ${j+1}" onclick="lightboxShow(${j})"><img src="${u}" alt="" onerror="galImgErr(this)"></button>`
+  ).join('');
   lb.classList.add('open');
   _lightboxOpen = true;
+  if (focusedThumb >= 0) thumbs.children[imgIdx]?.focus();
+  else if (opening || !lb.contains(document.activeElement) || document.activeElement.hidden) lb.querySelector('.lb-close').focus();
+}
+
+function lightboxShow(imgIdx) {
+  showLightbox(_lb.source, _lb.idx, imgIdx);
+}
+
+// Step through an entry's images, then on to the neighbouring entry
+function lightboxNav(dir) {
+  const next = _lb.imgIdx + dir;
+  if (next >= 0 && next < _lb.item.urls.length) lightboxShow(next);
+  else showLightbox(_lb.source, _lb.idx + dir, dir < 0 ? -1 : 0);
 }
 
 function closeLightbox() {
   document.getElementById('lightbox').classList.remove('open');
   _lightboxOpen = false;
-}
-
-function lightboxNav(dir) {
-  openLightbox(_galLbIdx + dir);
+  if (!_lb) return;
+  const { returnTo, idx } = _lb;
+  _lb = null;
+  const tile = document.querySelector(`.shot-tile[data-idx="${idx}"]`);
+  (tile || returnTo)?.focus?.();
 }
 
 // ── ENTRY PAGE ────────────────────────────────────────────────────────────────
@@ -1503,11 +1575,16 @@ function tagAndBack(t) {
 }
 
 function closeEntry() {
+  history.pushState(null, '', location.pathname + location.search);
+  restoreBrowse();
+}
+
+// Put the results back as they were before the item was opened
+function restoreBrowse() {
   curPage = _savedPage;
   curCat  = _savedCurCat;
   activeTags = new Set(_savedActiveTags);
   document.getElementById('search').value = _savedSearch;
-  history.pushState(null, '', location.pathname + location.search);
   document.getElementById('view-entry').style.display = 'none';
   if (curCat !== 'All') buildCatBar(curGame);
   render();
@@ -1524,6 +1601,7 @@ function goHome(push=true) {
 // ── HASH ROUTING ──────────────────────────────────────────────────────────────
 function handleHash() {
   if (_suppressHashChange) { _suppressHashChange = false; return; }
+  if (_lightboxOpen) closeLightbox();
   const h = location.hash.slice(1);
   if (h.startsWith('entry/')) {
     const id = h.slice(6);
@@ -1543,8 +1621,12 @@ function handleHash() {
     } else {
       goHome(false);
     }
+  } else if (document.getElementById('view-entry').style.display !== 'none') {
+    // Browser Back from an item keeps the results page. Back fires two events;
+    // the second finds the item already closed and only re-renders.
+    restoreBrowse();
   } else {
-    goHome(false);
+    render();  // first load, or nothing open
   }
 }
 
@@ -1552,9 +1634,28 @@ window.addEventListener('hashchange', handleHash);
 window.addEventListener('popstate', handleHash);
 document.addEventListener('keydown', e => {
   if (!_lightboxOpen) return;
+  if (e.key === 'Tab') {
+    // Keep keyboard focus inside the lightbox
+    const items = [...document.querySelectorAll('#lightbox a[href], #lightbox button')].filter(x => x.offsetParent);
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first)      { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    return;
+  }
   if (e.key === 'Escape')          closeLightbox();
   else if (e.key === 'ArrowLeft')  lightboxNav(-1);
   else if (e.key === 'ArrowRight') lightboxNav(1);
+});
+
+// Swipe between images on touch screens
+let _swipeX = null;
+const lbStage = document.querySelector('#lightbox .lb-stage');
+lbStage.addEventListener('touchstart', e => _swipeX = e.touches.length === 1 ? e.touches[0].clientX : null, { passive: true });
+lbStage.addEventListener('touchend', e => {
+  if (_swipeX === null || !_lb) return;
+  const dx = e.changedTouches[0].clientX - _swipeX;
+  _swipeX = null;
+  if (Math.abs(dx) > 50) lightboxNav(dx < 0 ? 1 : -1);
 });
 
 // ── BOOT ──────────────────────────────────────────────────────────────────────
