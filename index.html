@@ -676,14 +676,15 @@ function render() {
     return;
   }
 
-  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
-  if (curPage > totalPages) curPage = totalPages;
-  const pageItems = items.slice((curPage - 1) * pageSize, curPage * pageSize);
+  const fit = fitPage('archive', pageSize, cardStyle === 'tile' ? 'tiles' : 'cards', curPage);
+  const totalPages = Math.max(1, Math.ceil(items.length / fit.per));
+  curPage = Math.min(fit.page, totalPages);
+  const pageItems = items.slice((curPage - 1) * fit.per, curPage * fit.per);
 
   if (_lastRenderMode !== 'archive') _lastRenderKey = '';
   _lastRenderMode = 'archive';
   const renderKey = pageItems.map(e => e.id).join(',') + '|' + cardStyle + '|' + curGame;
-  if (renderKey === _lastRenderKey) return;
+  if (renderKey === _lastRenderKey) { renderPagination(totalPages); return; }
   _lastRenderKey = renderKey;
 
   if (cardStyle === 'tile') {
@@ -773,6 +774,45 @@ function render() {
     _arcObserver.observe(card);
   });
 }
+
+// ── PAGE FITTING ──────────────────────────────────────────────────────────────
+// A page is rounded up so its last row is full: "50" shows 54 when 6 fit across.
+const _paging = {};   // 'archive' / 'gallery' → { size, per, kind } as last rendered
+
+// Columns the grid of this kind has right now; 0 while it is hidden
+function gridColumns(kind) {
+  const grid = document.getElementById('grid');
+  let probe = null, el = grid;
+  if (kind !== 'cards') {
+    const box = document.createElement('div');
+    box.innerHTML = kind === 'tiles'
+      ? '<div class="gal-grid arc-grid"></div>'
+      : '<div class="gallery-wrap"><div class="shot-grid"></div></div>';
+    probe = grid.appendChild(box.firstChild);
+    el = kind === 'tiles' ? probe : probe.firstChild;
+  }
+  const cols = el.offsetWidth ? getComputedStyle(el).gridTemplateColumns.split(' ').length : 0;
+  if (probe) probe.remove();
+  return cols;
+}
+const roundToRows = (size, cols) => Math.ceil(size / cols) * cols;
+
+function fitPage(list, size, kind, page) {
+  const cols = gridColumns(kind), last = _paging[list];
+  const per  = cols ? roundToRows(size, cols) : (last && last.size === size ? last.per : size);
+  // Same size button but a new column count: stay at roughly the same place in the results
+  if (last && last.size === size && last.per !== per && page > 1) page = Math.round((page - 1) * last.per / per) + 1;
+  _paging[list] = { size, per, kind };
+  return { per, page };
+}
+
+// Refill the rows when the window or zoom changes how many fit across
+new ResizeObserver(() => requestAnimationFrame(() => {
+  const last = _paging[curMode];
+  if (!last) return;
+  const cols = gridColumns(last.kind);
+  if (cols && roundToRows(last.size, cols) !== last.per) curMode === 'gallery' ? renderGallery() : render();
+})).observe(document.getElementById('grid-scroll'));
 
 function renderPagination(totalPages, page=curPage, setFn='setPage') {
   const el = document.getElementById('pagination');
@@ -1294,9 +1334,10 @@ function renderGallery() {
   }[galSort];
   if (order) _galFiltered.sort(order);
 
-  const totalPages = Math.max(1, Math.ceil(_galFiltered.length / galPageSize));
-  if (galPage > totalPages) galPage = totalPages;
-  const pageItems = _galFiltered.slice((galPage - 1) * galPageSize, galPage * galPageSize);
+  const fit = fitPage('gallery', galPageSize, 'shots', galPage);
+  const totalPages = Math.max(1, Math.ceil(_galFiltered.length / fit.per));
+  galPage = Math.min(fit.page, totalPages);
+  const pageItems = _galFiltered.slice((galPage - 1) * fit.per, galPage * fit.per);
 
   const pills = ['All', ...GAL_GAME_ORDER.filter(g => counts[g])]
     .map(g => {
@@ -1324,7 +1365,7 @@ function renderGallery() {
   }
 
   const tiles = pageItems.map((e, i) => {
-    const absIdx = (galPage - 1) * galPageSize + i;
+    const absIdx = (galPage - 1) * fit.per + i;
     const url = `${GALLERY_R2}/${e.local_images[0]}`;
     const cnt = e.local_images.length;
     const by = e.uploader || e.author;

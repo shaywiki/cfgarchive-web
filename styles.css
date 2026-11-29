@@ -110,7 +110,7 @@ body{background:var(--bg);color:var(--text);font-family:'PT Sans',sans-serif;fon
 .tag-clear.show{display:block}
 
 /* ── GRID ── */
-.grid-scroll{overflow-y:auto;flex:1;padding:17px}
+.grid-scroll{overflow-y:auto;scrollbar-gutter:stable;flex:1;padding:17px}
 .grid-scroll::-webkit-scrollbar{width:4px}
 .grid-scroll::-webkit-scrollbar-thumb{background:var(--muted);border-radius:2px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px}
