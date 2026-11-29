@@ -51,10 +51,12 @@ var e,t;e=this,t=function(){"use strict";function e(e,t){var n=Object.keys(e);if
       <div class="topbar-search">
         <span class="search-icon">⌕</span>
         <input type="text" id="search" aria-label="Search" placeholder="Search configs…" oninput="onSearch()">
+        <kbd class="search-key" aria-hidden="true">/</kbd>
       </div>
     </div>
     <div class="topbar-right">
-      <div class="view-toggle">
+      <button type="button" class="btn-random" onclick="randomEntry()" aria-label="Random entry" title="Random entry from the current results (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><span>Random</span></button>
+      <div class="view-toggle" hidden>
         <button class="vt-btn on" id="btn-grid" onclick="setViewMode('grid')" title="Grid">⊞</button>
         <button class="vt-btn" id="btn-list" onclick="setViewMode('list')" title="List">☰</button>
       </div>
@@ -85,7 +87,7 @@ var e,t;e=this,t=function(){"use strict";function e(e,t){var n=Object.keys(e);if
       <div class="sl" style="margin-top:8px">Info</div>
       <button type="button" class="si" id="si-about" onclick="setAbout()"><span class="si-label"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg><span class="si-name">About</span></span></button>
     </div>
-    <div class="sidebar-footer">cfgfactory.com archive<br>@shaypex</div>
+    <div class="sidebar-footer">cfgfactory.com archive<br>@shaypex<br><button type="button" class="keys-link" onclick="showKeys()">Keyboard shortcuts <kbd>?</kbd></button></div>
   </nav>
 
   <!-- PHONE: GAME CHIPS (filled from the sidebar list) -->
@@ -130,6 +132,20 @@ var e,t;e=this,t=function(){"use strict";function e(e,t){var n=Object.keys(e);if
   <div id="view-entry" style="display:none">
     <div class="entry-page" id="entry-page"></div>
   </div>
+
+  <dialog id="keys-help" class="keys-help" aria-labelledby="keys-title" onclick="if (event.target === this) this.close()">
+    <div class="keys-body">
+      <h2 id="keys-title">Keyboard shortcuts</h2>
+      <dl>
+        <dt><kbd>/</kbd></dt><dd>Search</dd>
+        <dt><kbd>R</kbd></dt><dd>Random entry from the current results</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous and next image</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Close, clear the search, or go back to results</dd>
+        <dt><kbd>?</kbd></dt><dd>Show this list</dd>
+      </dl>
+      <button type="button" class="gal-pill" onclick="this.closest('dialog').close()">Close</button>
+    </div>
+  </dialog>
 
   <div id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lb-title" onclick="closeLightbox()">
     <div class="lb-top" onclick="event.stopPropagation()">
@@ -205,7 +221,10 @@ let _savedPage       = 1;
 let _savedCurCat     = 'All';
 let _savedActiveTags = new Set();
 let _savedSearch     = '';
-let _suppressHashChange = false;
+let _savedGame       = 'COD4';
+let _pool    = [];     // entries in the current results, for Random
+let _browsed = false;  // true once results have been shown
+let _recent  = [];     // recent random picks, so they don't repeat straight away
 let pageSize = 50;
 let cardStyle = localStorage.getItem('cfgarchive_cardstyle') || 'tile';
 let _imgs = [], _slide = 0;
@@ -419,7 +438,14 @@ function syncNav() {
   chips.classList.toggle('hidden', curMode !== 'archive');
   const on = chips.querySelector('.on');
   if (on && chips.offsetParent) chips.scrollLeft = on.offsetLeft - (chips.clientWidth - on.offsetWidth) / 2;
+  syncViewToggle();
 }
+
+// Grid/list only changes anything for config results shown as cards
+function syncViewToggle() {
+  document.querySelector('.view-toggle').hidden = !(curMode === 'archive' && cardStyle === 'card' && !onItemPage());
+}
+const onItemPage = () => document.getElementById('view-entry').style.display !== 'none';
 
 // Per-game counts come from the loaded data, so hidden entries are never counted
 function buildNavCounts() {
@@ -443,9 +469,14 @@ function buildNavCounts() {
   });
 }
 
-// Drop an open entry (and its #entry/ link) before showing another section
-function leaveEntry() {
-  if (location.hash) history.pushState(null, '', location.pathname + location.search);
+// Keep the address in step with the page ('' is the config browser). pushState fires no events.
+function setRoute(route) {
+  if (location.hash.slice(1) !== route) history.pushState(null, '', route ? '#' + route : location.pathname + location.search);
+}
+
+// Drop an open entry before showing another section
+function leaveEntry(route) {
+  setRoute(route);
   document.getElementById('view-entry').style.display = 'none';
 }
 
@@ -666,6 +697,8 @@ function render() {
   else if (sortBy === 'az')     items.sort((a,b) => (a.title||'').localeCompare(b.title||''));
   else                          items.sort((a,b) => new Date(b.upload_date) - new Date(a.upload_date));
 
+  _pool = items;
+  _browsed = true;
   document.getElementById('result-count').textContent =
     `${items.length.toLocaleString()} result${items.length!==1?'s':''}`;
 
@@ -673,6 +706,7 @@ function render() {
     document.getElementById('grid').innerHTML =
       `<div class="empty" style="grid-column:1/-1"><p>No results${activeTags.size?' — try clearing tags':''}</p></div>`;
     document.getElementById('pagination').innerHTML = '';
+    _lastRenderKey = '';
     return;
   }
 
@@ -1192,7 +1226,7 @@ function setGallery() {
   _lastRenderMode = '';
   setSearchPlaceholder('gallery');
   document.getElementById('cat-bar').innerHTML = '';
-  leaveEntry();
+  leaveEntry('screenshots');
   render();
 }
 
@@ -1201,7 +1235,7 @@ function setDemos() {
   _lastRenderMode = '';
   setSearchPlaceholder('demos');
   document.getElementById('cat-bar').innerHTML = '';
-  leaveEntry();
+  leaveEntry('demos');
   render();
 }
 function setDemosCurGame(g) {
@@ -1213,7 +1247,7 @@ function setAbout() {
   curMode = 'about';
   _lastRenderMode = '';
   document.getElementById('cat-bar').innerHTML = '';
-  leaveEntry();
+  leaveEntry('about');
   render();
 }
 
@@ -1527,14 +1561,95 @@ function copyLink(id, btn) {
     .then(() => done('Link copied'), () => done('Copy failed'));
 }
 
+// ── SIMILAR ENTRIES ───────────────────────────────────────────────────────────
+// Same game and category, scored on shared tags and title words (rarer counts for more),
+// plus a bonus for the same author. Downloads break ties.
+const STOP_WORDS = new Set('the and for with new cfg config configs mod mods map maps skin skins pack cod cod4 gta'.split(' '));
+const titleWords = e => new Set((e.title||'').toLowerCase().split(/[^\p{L}\p{N}]+/u)
+  .filter(w => w.length > 2 && !STOP_WORDS.has(w) && !/^v?\d+$/.test(w)));
+const authorKey = e => {
+  const a = (e.author||'').trim().toLowerCase();
+  return ['', 'n/a', 'na', 'unknown', '-', 'me'].includes(a) ? '' : a;
+};
+const _simStats = new Map(); // game → how many entries use each tag and title word
+
+function gameStats(game) {
+  let g = _simStats.get(game);
+  if (g) return g;
+  g = { n: 0, tags: new Map(), words: new Map() };
+  const add = (m, k) => m.set(k, (m.get(k) || 0) + 1);
+  DATA.forEach(e => {
+    if (e.game_code !== game) return;
+    g.n++;
+    new Set(e.tags||[]).forEach(t => add(g.tags, t));
+    titleWords(e).forEach(w => add(g.words, w));
+  });
+  _simStats.set(game, g);
+  return g;
+}
+
+function similarEntries(e, max = 4) {
+  const g = gameStats(e.game_code), tags = new Set(e.tags||[]), words = titleWords(e), author = authorKey(e);
+  const peers = DATA.filter(x => x.id !== e.id && x.game_code === e.game_code && x.category === e.category);
+  const scored = peers.map(x => {
+    let score = 0;
+    new Set(x.tags||[]).forEach(t => { if (tags.has(t)) score += Math.log(g.n / g.tags.get(t)); });
+    titleWords(x).forEach(w => { if (words.has(w)) score += Math.log(g.n / g.words.get(w)); });
+    if (author && authorKey(x) === author) score += 3;
+    return { x, score };
+  }).filter(p => p.score >= 1)   // a tag nearly everything shares is not a likeness
+    .sort((a, b) => b.score - a.score || b.x.downloads - a.x.downloads);
+  if (scored.length) return { matched: true, items: scored.slice(0, max).map(p => p.x) };
+  return { matched: false, items: peers.sort((a, b) => b.downloads - a.downloads).slice(0, max) };
+}
+
+function similarSection(e) {
+  const { matched, items } = similarEntries(e);
+  if (!items.length) return '';
+  const tiles = items.map(x => {
+    const thumb = thumbUrl(x);
+    return `<a class="gal-tile arc-tile" href="#entry/${x.id}" onclick="openCard(event,'${x.id}')">` +
+      `<div class="gal-tile-img">${thumb ? `<img src="${thumb}" alt="" loading="lazy" onerror="tileImgErr(this)">` : '<div class="gal-tile-ph">no image</div>'}</div>` +
+      `<div class="gal-tile-label"><div class="gal-tile-label-title">${esc(x.title)}</div>` +
+      `${byline(x) !== 'unknown' ? `<div class="gal-tile-label-by">${esc(byline(x))}</div>` : ''}` +
+      `<div class="card-footer"><span class="card-dl">${fmtN(x.downloads)} dl</span><span class="card-r">★ ${x.rating}</span></div></div></a>`;
+  }).join('');
+  return `<section class="similar" aria-labelledby="similar-title">
+    <h2 id="similar-title">${matched ? 'Similar entries' : `More in ${esc(e.category)}`}</h2>
+    <div class="similar-grid">${tiles}</div>
+  </section>`;
+}
+
 function openEntry(id, push=true) {
   const e = DATA.find(x => x.id === id);
   if (!e) return;
-  _savedPage       = curPage;
-  _savedCurCat     = curCat;
-  _savedActiveTags = new Set(activeTags);
-  _savedSearch     = document.getElementById('search').value;
-  if (push) { _suppressHashChange = true; location.hash = 'entry/' + id; }
+  const search = document.getElementById('search');
+  // The sidebar follows the item (unless All Games is selected)
+  const followGame = () => {
+    if (curGame === 'ALL' || curGame === e.game_code) return;
+    curGame = e.game_code;
+    curCat  = 'All';
+    activeTags.clear();
+    document.body.setAttribute('data-game', curGame);
+    buildCatBar(curGame);
+  };
+  // Opened from a shared link: the results behind it are this item's game
+  if (!_browsed) followGame();
+  // Remember the results to come back to, but not when moving from one item to another
+  if (!onItemPage()) {
+    _savedGame       = curGame;
+    _savedPage       = curPage;
+    _savedCurCat     = curCat;
+    _savedActiveTags = new Set(activeTags);
+    _savedSearch     = curMode === 'archive' ? search.value : '';
+  }
+  if (curMode !== 'archive') {
+    curMode = 'archive';
+    setSearchPlaceholder('archive');
+    search.value = '';
+  }
+  followGame();
+  if (push) setRoute('entry/' + id);
   _openId = id;
   _slide = 0;
   _imgs  = imgUrls(e);
@@ -1619,15 +1734,22 @@ function openEntry(id, push=true) {
           <div class="meta-row"><span class="meta-k">Archive ID</span><span class="meta-v meta-id">${e.id}</span></div>
         </div>
       </div>
-    </div>`;
+    </div>
+    ${similarSection(e)}`;
 
   const ev = document.getElementById('view-entry');
   ev.style.display = 'flex';
   ev.scrollTop = 0;
+  syncNav();
   _carouselSync();
 }
 
 function tagAndBack(t) {
+  // the item may belong to a different game from the results behind it
+  const e = DATA.find(x => x.id === _openId);
+  if (e && curGame !== 'ALL' && e.game_code !== curGame) setGame(e.game_code);
+  curCat = 'All';
+  if (curGame !== 'ALL') buildCatBar(curGame);
   activeTags.clear();
   activeTags.add(t);
   goHome();
@@ -1640,12 +1762,26 @@ function closeEntry() {
 
 // Put the results back as they were before the item was opened
 function restoreBrowse() {
+  curMode = 'archive';
+  setSearchPlaceholder('archive');
+  curGame = _savedGame;
+  document.body.setAttribute('data-game', curGame);
   curPage = _savedPage;
   curCat  = _savedCurCat;
   activeTags = new Set(_savedActiveTags);
   document.getElementById('search').value = _savedSearch;
   document.getElementById('view-entry').style.display = 'none';
-  if (curCat !== 'All') buildCatBar(curGame);
+  if (curGame === 'ALL') document.getElementById('cat-bar').innerHTML = '';
+  else buildCatBar(curGame);
+  render();
+}
+
+// Show the config browser again after Back from Demos, Screenshots or About
+function showBrowse() {
+  curMode = 'archive';
+  setSearchPlaceholder('archive');
+  document.getElementById('search').value = '';
+  if (curGame !== 'ALL') buildCatBar(curGame);
   render();
 }
 
@@ -1658,41 +1794,87 @@ function goHome(push=true) {
 }
 
 // ── HASH ROUTING ──────────────────────────────────────────────────────────────
+const ROUTES = { demos: setDemos, screenshots: setGallery, about: setAbout };
+
+// Runs on first load and for Back/Forward and typed addresses. Back can fire it twice.
 function handleHash() {
-  if (_suppressHashChange) { _suppressHashChange = false; return; }
   if (_lightboxOpen) closeLightbox();
   const h = location.hash.slice(1);
   if (h.startsWith('entry/')) {
     const id = h.slice(6);
-    const e  = DATA.find(x => x.id === id);
     // The app's own click already opened this item; nothing to sync
-    if (e && _openId === id && document.getElementById('view-entry').style.display !== 'none') return;
-    if (e) {
-      // Sync sidebar + cat bar to match this entry
-      if (e.game_code !== curGame) {
-        curGame = e.game_code;
-        document.body.setAttribute('data-game', curGame);
-        buildCatBar(curGame);
-      }
-      curMode = 'archive';
-      syncNav();
-      openEntry(id, false);
-    } else {
-      goHome(false);
-    }
-  } else if (document.getElementById('view-entry').style.display !== 'none') {
-    // Browser Back from an item keeps the results page. Back fires two events;
-    // the second finds the item already closed and only re-renders.
+    if (_openId === id && onItemPage()) return;
+    if (DATA.some(x => x.id === id)) openEntry(id, false);
+    else goHome(false);
+  } else if (Object.hasOwn(ROUTES, h)) {
+    ROUTES[h]();
+  } else if (h === 'random') {
+    history.replaceState(null, '', location.pathname + location.search);
+    if (!_browsed) render();
+    randomEntry(DATA);
+  } else if (onItemPage()) {
+    // Browser Back from an item keeps the results page
     restoreBrowse();
+  } else if (curMode !== 'archive') {
+    showBrowse();
   } else {
     render();  // first load, or nothing open
+  }
+}
+
+// ── RANDOM ────────────────────────────────────────────────────────────────────
+// Picks from the current results; from other sections, from the whole archive
+function randomEntry(from) {
+  let pool = from || (curMode === 'archive' && _pool.length > 1 ? _pool : DATA);
+  if (!pool.length) return;
+  const current = onItemPage() ? _openId : null;
+  const others  = pool.filter(e => e.id !== current);
+  const fresh   = others.filter(e => !_recent.includes(e.id));
+  const choices = fresh.length ? fresh : others.length ? others : pool;
+  const pick    = choices[Math.floor(Math.random() * choices.length)];
+  _recent = [..._recent, pick.id].slice(-20);
+  openEntry(pick.id);
+}
+
+// ── KEYBOARD SHORTCUTS ────────────────────────────────────────────────────────
+function showKeys() {
+  const d = document.getElementById('keys-help');
+  if (!d.open) d.showModal();
+}
+
+function shortcut(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey || document.getElementById('keys-help').open) return;
+  const search = document.getElementById('search');
+  // Never take keys away from someone typing
+  if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]')) {
+    if (e.key === 'Escape' && e.target === search) {
+      e.preventDefault();
+      if (search.value) { search.value = ''; onSearch(); } else search.blur();
+    }
+    return;
+  }
+  if (e.key === '/') {
+    e.preventDefault();
+    if (onItemPage()) closeEntry();
+    else if (curMode === 'about') goBrowse();
+    search.focus();
+    search.select();
+  } else if (e.key === 'r' || e.key === 'R') {
+    if (!e.repeat) randomEntry();
+  } else if (e.key === '?') {
+    e.preventDefault();
+    showKeys();
+  } else if (onItemPage()) {
+    if (e.key === 'Escape') closeEntry();
+    else if (e.key === 'ArrowLeft'  && _imgs.length > 1) slideBy(-1);
+    else if (e.key === 'ArrowRight' && _imgs.length > 1) slideBy(1);
   }
 }
 
 window.addEventListener('hashchange', handleHash);
 window.addEventListener('popstate', handleHash);
 document.addEventListener('keydown', e => {
-  if (!_lightboxOpen) return;
+  if (!_lightboxOpen) return shortcut(e);
   if (e.key === 'Tab') {
     // Keep keyboard focus inside the lightbox
     const items = [...document.querySelectorAll('#lightbox a[href], #lightbox button')].filter(x => x.offsetParent);
