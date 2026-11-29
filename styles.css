@@ -363,7 +363,11 @@ a.card{display:block}
 .entry-media .carousel{margin:0}
 .entry-side{grid-area:side;display:flex;flex-direction:column;gap:14px;min-width:0}
 .entry-info{grid-area:info;min-width:0}
-.c-thumbs{display:flex;gap:8px;overflow-x:auto;margin-top:8px;padding:2px}
+.c-thumbs{display:flex;gap:8px;overflow-x:auto;margin-top:8px;padding:2px 2px 10px}
+/* Styled bars take their own space, so they never sit on top of the images (overlay scrollbars do) */
+.c-thumbs::-webkit-scrollbar,.lb-thumbs::-webkit-scrollbar{height:6px}
+.c-thumbs::-webkit-scrollbar-thumb,.lb-thumbs::-webkit-scrollbar-thumb{background:var(--muted);border-radius:3px}
+@supports not selector(::-webkit-scrollbar){.c-thumbs,.lb-thumbs{scrollbar-width:thin}}
 .c-thumbs[hidden]{display:none}
 .c-thumb{flex:0 0 104px;aspect-ratio:16/9;padding:0;border:2px solid var(--border);border-radius:var(--r);overflow:hidden;background:var(--bg3);cursor:pointer}
 .c-thumb.on{border-color:var(--game-accent)}
