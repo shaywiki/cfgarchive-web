@@ -81,7 +81,7 @@ var e,t;e=this,t=function(){"use strict";function e(e,t){var n=Object.keys(e);if
       <button type="button" class="si" data-game="CF" onclick="setGame('CF')"><span class="si-label"><span class="game-dot" style="background:#e7a66a"></span><span class="si-name">Crossfire</span></span><span class="badge">—</span></button>
       <div class="sl" style="margin-top:8px">Media</div>
       <button type="button" class="si" id="si-demos" onclick="setDemos()"><span class="si-label"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20"/></svg><span class="si-name">Demos</span></span><span class="badge" id="badge-demos">134</span></button>
-      <button type="button" class="si" id="si-gallery" onclick="setGallery()"><span class="si-label"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg><span class="si-name">Screenshots</span></span><span class="badge" id="badge-gallery">1,097</span></button>
+      <button type="button" class="si" id="si-gallery" onclick="setGallery()"><span class="si-label"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg><span class="si-name">Screenshots</span></span><span class="badge" id="badge-gallery">1,095</span></button>
       <div class="sl" style="margin-top:8px">Info</div>
       <button type="button" class="si" id="si-about" onclick="setAbout()"><span class="si-label"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg><span class="si-name">About</span></span></button>
     </div>
@@ -267,6 +267,21 @@ const fmtDateLong = s => {
 };
 const esc  = s => (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 
+// Some scraped names still hold HTML entities (&quot; &#26408;), a few of them encoded twice.
+// Decode them to plain text when data loads. Everything displayed still goes through esc().
+const NAMED_ENT = { amp:'&', lt:'<', gt:'>', quot:'"', apos:"'", nbsp:' ' };
+const decodeOnce = s => s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos|nbsp));/gi, (m, dec, hex, name) => {
+  if (name) return NAMED_ENT[name.toLowerCase()];
+  const cp = dec ? +dec : parseInt(hex, 16);
+  // leave anything that isn't a printable character as it was
+  if (cp < 32 || (cp >= 127 && cp < 160) || (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF) return m;
+  return String.fromCodePoint(cp);
+});
+function decodeFields(e, keys) {
+  keys.forEach(k => { if (typeof e[k] === 'string' && e[k].includes('&')) e[k] = decodeOnce(decodeOnce(e[k])); });
+  return e;
+}
+
 function byline(e) {
   const a = (e.author||'').trim(), u = (e.uploader||'').trim();
   if (a && a.toLowerCase() !== 'n/a') return a;
@@ -362,7 +377,8 @@ async function loadData() {
         votes:            statsV2?.[e.id]?.votes           ?? e.votes,
         downloads:        statsV2?.[e.id]?.downloads       ?? e.downloads,
         unique_downloads: statsV2?.[e.id]?.unique_downloads ?? e.unique_downloads,
-      })).filter(e => e.title && e.title.trim() && !(hiddenV2 && hiddenV2[e.id]));
+      })).filter(e => e.title && e.title.trim() && !(hiddenV2 && hiddenV2[e.id]))
+        .map(e => decodeFields(e, ['title', 'author', 'uploader']));
       buildNavCounts();
 
       setMsg('Building search index…');
@@ -920,7 +936,8 @@ function demoDlUrl(e) {
   const ext = e.local_file.split('.').pop();
   // R2 folder uses the RAW category (e.g. "elevator_b"), not the normalised UI pill category
   const cat = pySafe(e.category, 80);
-  const filename = `${pySafe(e.game_code || e.game, 80)}.${cat}.${pySafe(e.title || e.id, 60)}.${pySafe(e.frags_by || e.author, 30)}.${ext}`;
+  const raw = e._raw || e;
+  const filename = `${pySafe(e.game_code || e.game, 80)}.${cat}.${pySafe(raw.title || e.id, 60)}.${pySafe(raw.frags_by || raw.author, 30)}.${ext}`;
   return `${DEMOS_R2}/cfgfactory/${cat}/${filename}`;
 }
 
@@ -931,7 +948,9 @@ async function loadDemos() {
   document.getElementById('grid').innerHTML = '<div class="demos-loading"><div class="spinner"></div>Loading demos…</div>';
   document.getElementById('pagination').innerHTML = '';
   const data = await safeFetch(`${META}/demos-index.json`);
-  DEMOS_DATA = (data && data.entries) ? data.entries : [];
+  // _raw keeps the original text for the download-key fallback in demoDlUrl()
+  DEMOS_DATA = ((data && data.entries) ? data.entries : [])
+    .map(e => decodeFields({ ...e, _raw: e }, ['title', 'author', 'uploader', 'frags_by']));
   demoFuse = new Fuse(DEMOS_DATA, {
     keys: [{name:'title',weight:2},{name:'author',weight:1},{name:'frags_by',weight:1},{name:'weapons',weight:0.8},{name:'maps',weight:0.8}],
     threshold: 0.35, ignoreLocation: true,
@@ -1195,7 +1214,7 @@ function renderAbout() {
           <div class="stat"><div class="stat-l">Storage</div><div class="stat-v">~97 GB</div></div>
           <div class="stat"><div class="stat-l">Games covered</div><div class="stat-v">13</div></div>
           <div class="stat"><div class="stat-l">Demos</div><div class="stat-v">${mediaCount('badge-demos')}</div></div>
-          <div class="stat"><div class="stat-l">Screenshot sets</div><div class="stat-v">${mediaCount('badge-gallery')}</div></div>
+          <div class="stat"><div class="stat-l">Screenshots</div><div class="stat-v">${mediaCount('badge-gallery')}</div></div>
         </div>
       </div>
 
@@ -1243,7 +1262,7 @@ async function loadGallery() {
   const entries = Array.isArray(data) ? data : (data && data.entries ? data.entries : []);
   GALLERY_DATA = entries
     .filter(e => e.has_images && e.local_images && e.local_images.length > 0 && !(hiddenGallery && hiddenGallery[e.id]))
-    .map(e => ({ ...e, _game: GAL_GAME_NORM[e.game_code] || e.game_code }));
+    .map(e => decodeFields({ ...e, _game: GAL_GAME_NORM[e.game_code] || e.game_code }, ['title', 'author', 'uploader']));
   document.getElementById('badge-gallery').textContent = GALLERY_DATA.length.toLocaleString();
   _galCounts = {};
   GALLERY_DATA.forEach(e => { _galCounts[e._game] = (_galCounts[e._game]||0) + 1; });
@@ -1270,7 +1289,6 @@ function renderGallery() {
   let galBase = galQ && galFuse ? galFuse.search(galQ).map(r => r.item) : GALLERY_DATA;
   _galFiltered = galleryCurGame === 'All' ? [...galBase] : galBase.filter(e => e._game === galleryCurGame);
   const order = {
-    views:  (a, b) => (+b.views||0) - (+a.views||0),
     rating: (a, b) => (+b.rating||0) - (+a.rating||0) || (+b.votes||0) - (+a.votes||0),
     az:     (a, b) => (a.title||'').localeCompare(b.title||''),
   }[galSort];
@@ -1286,7 +1304,7 @@ function renderGallery() {
       return `<button type="button" class="gal-pill${galleryCurGame===g?' on':''}" aria-pressed="${galleryCurGame===g}" onclick="setGalleryCurGame('${g}')">${esc(g)}<span class="pill-n">${cnt}</span></button>`;
     })
     .join('');
-  const sortBtns = [['default','Archive order'],['views','Most viewed'],['rating','Top rated'],['az','A–Z']].map(([k,l]) =>
+  const sortBtns = [['default','Archive order'],['rating','Top rated'],['az','A–Z']].map(([k,l]) =>
     `<button type="button" class="gal-pill${galSort===k?' on':''}" aria-pressed="${galSort===k}" onclick="setGalSort('${k}')">${l}</button>`
   ).join('');
   const psSizes = [25, 50, 100].map(n =>
@@ -1295,7 +1313,7 @@ function renderGallery() {
   const filterBar = `<div class="gallery-filter">
     <div class="chip-group" role="group" aria-label="Game"><span class="tb-label">Game</span>${pills}</div>
     <div class="chip-group" role="group" aria-label="Sort"><span class="tb-label">Sort</span>${sortBtns}</div>
-    <span class="gal-count">${_galFiltered.length.toLocaleString()} screenshot set${_galFiltered.length === 1 ? '' : 's'}</span>
+    <span class="gal-count">${_galFiltered.length.toLocaleString()} screenshot${_galFiltered.length === 1 ? '' : 's'}</span>
     <div class="seg" role="group" aria-label="Results per page">${psSizes}</div>
   </div>`;
 
