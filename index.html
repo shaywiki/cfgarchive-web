@@ -55,7 +55,7 @@ var e,t;e=this,t=function(){"use strict";function e(e,t){var n=Object.keys(e);if
       </div>
     </div>
     <div class="topbar-right">
-      <button type="button" class="btn-random" onclick="randomEntry()" aria-label="Random entry" title="Random entry from the current results (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><span>Random</span></button>
+      <button type="button" class="btn-random" onclick="setRandom(true)" aria-label="Random page" title="Random page: roll a config with optional filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><span>Random</span></button>
       <div class="view-toggle" hidden>
         <button class="vt-btn on" id="btn-grid" onclick="setViewMode('grid')" title="Grid">⊞</button>
         <button class="vt-btn" id="btn-list" onclick="setViewMode('list')" title="List">☰</button>
@@ -85,6 +85,7 @@ var e,t;e=this,t=function(){"use strict";function e(e,t){var n=Object.keys(e);if
       <button type="button" class="si" id="si-demos" onclick="setDemos()"><span class="si-label"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20"/></svg><span class="si-name">Demos</span></span><span class="badge" id="badge-demos">134</span></button>
       <button type="button" class="si" id="si-gallery" onclick="setGallery()"><span class="si-label"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg><span class="si-name">Screenshots</span></span><span class="badge" id="badge-gallery">1,095</span></button>
       <div class="sl" style="margin-top:8px">Info</div>
+      <button type="button" class="si" id="si-random" onclick="setRandom(true)"><span class="si-label"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><span class="si-name">Random</span></span></button>
       <button type="button" class="si" id="si-about" onclick="setAbout()"><span class="si-label"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg><span class="si-name">About</span></span></button>
     </div>
     <div class="sidebar-footer">cfgfactory.com archive<br>@shaypex<br><button type="button" class="keys-link" onclick="showKeys()">Keyboard shortcuts <kbd>?</kbd></button></div>
@@ -138,7 +139,7 @@ var e,t;e=this,t=function(){"use strict";function e(e,t){var n=Object.keys(e);if
       <h2 id="keys-title">Keyboard shortcuts</h2>
       <dl>
         <dt><kbd>/</kbd></dt><dd>Search</dd>
-        <dt><kbd>R</kbd></dt><dd>Random entry from the current results</dd>
+        <dt><kbd>R</kbd></dt><dd>Random entry from the current results (rolls again on the Random page)</dd>
         <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous and next image</dd>
         <dt><kbd>Esc</kbd></dt><dd>Close, clear the search, or go back to results</dd>
         <dt><kbd>?</kbd></dt><dd>Show this list</dd>
@@ -169,6 +170,7 @@ var e,t;e=this,t=function(){"use strict";function e(e,t){var n=Object.keys(e);if
     <button type="button" data-mode="archive" onclick="goBrowse()"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg><span>Browse</span></button>
     <button type="button" data-mode="demos" onclick="setDemos()"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20"/></svg><span>Demos</span></button>
     <button type="button" data-mode="gallery" onclick="setGallery()"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg><span>Shots</span></button>
+    <button type="button" data-mode="random" onclick="setRandom(true)"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><span>Random</span></button>
     <button type="button" data-mode="about" onclick="setAbout()"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg><span>About</span></button>
   </nav>
 </div>
@@ -432,7 +434,7 @@ function syncNav() {
     if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
   };
   document.querySelectorAll('[data-game]:not(body)').forEach(el => mark(el, curMode === 'archive' && el.dataset.game === curGame));
-  ['demos','gallery','about'].forEach(m => mark(document.getElementById('si-' + m), curMode === m));
+  ['demos','gallery','about','random'].forEach(m => mark(document.getElementById('si-' + m), curMode === m));
   document.querySelectorAll('.bottom-nav button').forEach(el => mark(el, el.dataset.mode === curMode));
   const chips = document.getElementById('game-chips');
   chips.classList.toggle('hidden', curMode !== 'archive');
@@ -522,6 +524,12 @@ function onSearch() {
   _searchTimer = setTimeout(() => {
     if (curMode === 'gallery') { galPage = 1; renderGallery(); }
     else if (curMode === 'demos') renderDemos();
+    else if (curMode === 'random') {
+      if (!document.getElementById('search').value.trim()) return;
+      curMode = 'archive'; setRoute(''); curPage = 1;
+      if (curGame !== 'ALL') buildCatBar(curGame);
+      render();
+    }
     else { curPage = 1; render(); }
   }, 180);
 }
@@ -642,6 +650,16 @@ function render() {
     renderAbout();
     return;
   }
+  if (curMode === 'random') {
+    if (_prevMode !== 'random') {
+      document.getElementById('browse-head').style.display = 'none';
+      document.getElementById('grid-toolbar').style.display = 'none';
+      document.getElementById('tag-bar').style.display = 'none';
+      _prevMode = 'random';
+    }
+    renderRandom();
+    return;
+  }
   if (curMode === 'demos') {
     document.getElementById('browse-head').style.display = '';
     document.getElementById('browse-title').textContent = 'Demos';
@@ -655,7 +673,7 @@ function render() {
     renderDemos();
     return;
   }
-  if (_prevMode === 'gallery' || _prevMode === 'about' || _prevMode === 'demos') {
+  if (_prevMode === 'gallery' || _prevMode === 'about' || _prevMode === 'demos' || _prevMode === 'random') {
     document.getElementById('sort-chips').style.display = '';
     document.getElementById('page-size-chips').style.display = '';
     document.getElementById('view-chips').style.display = '';
@@ -1637,6 +1655,7 @@ function openEntry(id, push=true) {
   if (!_browsed) followGame();
   // Remember the results to come back to, but not when moving from one item to another
   if (!onItemPage()) {
+    _fromRandom = curMode === 'random';
     _savedGame       = curGame;
     _savedPage       = curPage;
     _savedCurCat     = curCat;
@@ -1666,7 +1685,7 @@ function openEntry(id, push=true) {
     <nav class="crumbs" aria-label="Breadcrumb">
       <button type="button" class="entry-back" onclick="closeEntry()">
         <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
-        Back to results
+        ${_fromRandom ? 'Back to Random' : 'Back to results'}
       </button>
       <span aria-hidden="true">/</span><span>${esc(e.game_code)}</span>
       <span aria-hidden="true">/</span><span>${esc(e.category)}</span>
@@ -1756,6 +1775,7 @@ function tagAndBack(t) {
 }
 
 function closeEntry() {
+  if (_fromRandom) { setRandom(false); return; }
   history.pushState(null, '', location.pathname + location.search);
   restoreBrowse();
 }
@@ -1794,7 +1814,7 @@ function goHome(push=true) {
 }
 
 // ── HASH ROUTING ──────────────────────────────────────────────────────────────
-const ROUTES = { demos: setDemos, screenshots: setGallery, about: setAbout };
+const ROUTES = { demos: setDemos, screenshots: setGallery, about: setAbout, random: () => setRandom(false) };
 
 // Runs on first load and for Back/Forward and typed addresses. Back can fire it twice.
 function handleHash() {
@@ -1808,10 +1828,6 @@ function handleHash() {
     else goHome(false);
   } else if (Object.hasOwn(ROUTES, h)) {
     ROUTES[h]();
-  } else if (h === 'random') {
-    history.replaceState(null, '', location.pathname + location.search);
-    if (!_browsed) render();
-    randomEntry(DATA);
   } else if (onItemPage()) {
     // Browser Back from an item keeps the results page
     restoreBrowse();
@@ -1836,6 +1852,139 @@ function randomEntry(from) {
   openEntry(pick.id);
 }
 
+// ── RANDOM PAGE ───────────────────────────────────────────────────────────────
+let _fromRandom = false;
+const _rnd = { game: '', cat: '', tag: '', cur: null, hist: [] };
+
+// Entries that match the page's filters (hidden entries are never in DATA)
+function rndPool(f = _rnd) {
+  return DATA.filter(e => (!f.game || e.game_code === f.game) && (!f.cat || e.category === f.cat) && (!f.tag || (e.tags || []).includes(f.tag)));
+}
+
+// fromBrowse: arriving from a button, so start from the filters already chosen in the browser
+function setRandom(fromBrowse) {
+  if (fromBrowse && (curMode === 'archive' || onItemPage())) {
+    const g = onItemPage() ? _savedGame : curGame;
+    _rnd.game = g && g !== 'ALL' ? g : '';
+    _rnd.cat  = onItemPage() ? '' : (curCat && curCat !== 'All' && _rnd.game ? curCat : '');
+    _rnd.tag  = onItemPage() ? '' : ([...activeTags][0] || '');
+    _rnd.cur  = null;   // a fresh roll for the new filters
+  }
+  _fromRandom = false;
+  curMode = 'random';
+  _lastRenderMode = '';
+  setSearchPlaceholder('archive');
+  document.getElementById('search').value = '';
+  document.getElementById('cat-bar').innerHTML = '';
+  leaveEntry('random');
+  render();
+}
+
+function rndEntry() { return _rnd.cur && DATA.find(e => e.id === _rnd.cur); }
+
+function rndRoll(auto) {
+  const pool = rndPool();
+  if (!pool.length) return;
+  const others = pool.filter(e => e.id !== _rnd.cur);
+  const fresh  = others.filter(e => !_recent.includes(e.id));
+  const choices = fresh.length ? fresh : others.length ? others : pool;
+  const pick = choices[Math.floor(Math.random() * choices.length)];
+  _recent = [..._recent, pick.id].slice(-20);
+  _rnd.cur = pick.id;
+  _rnd.hist = [..._rnd.hist.filter(id => id !== pick.id), pick.id].slice(-30);
+  renderRandom(auto ? undefined : 'rnd-roll');
+}
+
+function rndShow(id) { _rnd.cur = id; renderRandom(); document.getElementById('rnd-card')?.scrollIntoView({ block: 'nearest' }); }
+
+function rndFilter(key, value) {
+  _rnd[key] = value;
+  // A choice that no longer fits what came before is dropped
+  if (key === 'game') { if (_rnd.cat && !rndPool({ game: _rnd.game, cat: _rnd.cat }).length) _rnd.cat = ''; }
+  if (key !== 'tag' && _rnd.tag && !rndPool({ game: _rnd.game, cat: _rnd.cat, tag: _rnd.tag }).length) _rnd.tag = '';
+  renderRandom('rnd-' + key);
+}
+
+function rndClear() { _rnd.game = _rnd.cat = _rnd.tag = ''; renderRandom('rnd-roll'); }
+
+function rndOptions(counts, selected, allLabel) {
+  const rows = [...counts].filter(([k]) => k);
+  if (selected && !counts.has(selected)) rows.push([selected, 0]);
+  return `<option value="">${allLabel}</option>` + rows.map(([k, n]) =>
+    `<option value="${esc(k)}"${k === selected ? ' selected' : ''}>${esc(k)} (${n.toLocaleString()})</option>`).join('');
+}
+
+function renderRandom(focusId) {
+  const tally = (list, fn) => { const m = new Map(); list.forEach(e => fn(e).forEach(k => m.set(k, (m.get(k) || 0) + 1))); return m; };
+  const byGame = tally(DATA, e => [e.game_code]);
+  const gameOpts = `<option value="">All games</option>` + Object.keys(GAME_NAMES).filter(g => byGame.has(g)).map(g =>
+    `<option value="${g}"${g === _rnd.game ? ' selected' : ''}>${esc(GAME_NAMES[g])} (${byGame.get(g).toLocaleString()})</option>`).join('');
+  const inGame = rndPool({ game: _rnd.game });
+  const cats = [...tally(inGame, e => [e.category])].sort((a, b) => b[1] - a[1]);
+  const inCat = rndPool({ game: _rnd.game, cat: _rnd.cat });
+  const tags = [...tally(inCat, e => e.tags || [])].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 60);
+  const pool = rndPool();
+
+  // First visit, or filters changed since: make sure a card is showing
+  let e = rndEntry();
+  if (!e && pool.length) { rndRoll(true); return; }
+
+  let card = '';
+  if (e) {
+    const hasFile = e.has_file && dlUrl(e);
+    const dlNote = [`.${fileExt(e)}`, e.file_size].filter(Boolean).join(' · ');
+    const thumb = thumbUrl(e), n = imgUrls(e).length;
+    const t = (e.tags || []).slice(0, 8);
+    card = `<article class="rnd-card" id="rnd-card" data-accent="${esc(e.game_code)}" aria-live="polite">
+      <a class="rnd-img" href="#entry/${esc(e.id)}" data-id="${esc(e.id)}" onclick="rndOpen(event)" aria-label="Open ${esc(e.title)}">
+        ${thumb ? `<img src="${esc(thumb)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'rnd-img-ph',textContent:'no image'}))">` : '<div class="rnd-img-ph">no image</div>'}
+        ${n > 1 ? `<span class="rnd-imgcount">${n} images</span>` : ''}
+      </a>
+      <div class="rnd-body">
+        <div class="entry-meta-row"><span class="entry-badge">${esc(e.game_code)}</span><span class="entry-badge plain">${esc(e.category)}</span></div>
+        <h2 class="rnd-title">${esc(e.title)}</h2>
+        <div class="rnd-by">by <strong>${esc(byline(e))}</strong></div>
+        <p class="rnd-desc">${esc(e.description) || 'No description archived.'}</p>
+        <div class="rnd-stats"><span><b>${(e.downloads || 0).toLocaleString()}</b> downloads</span><span class="gold">★ ${esc(String(e.rating || '—'))}/10</span><span><b>${e.votes || 0}</b> votes</span><span>snapshot · ${SNAPSHOT_DATE}</span></div>
+        ${t.length ? `<div class="rnd-tags">${t.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
+        <div class="rnd-btns">
+          ${hasFile ? `<a class="btn-dl" href="${esc(dlUrl(e))}" target="_blank" data-id="${esc(e.id)}" onclick="countDl(this.dataset.id)"><svg viewBox="0 0 24 24" stroke-width="2.5" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Download <small>${esc(dlNote)}</small></a>` : '<div class="no-file-note">File not in archive</div>'}
+          <a class="btn-report" href="#entry/${esc(e.id)}" data-id="${esc(e.id)}" onclick="rndOpen(event)">Details</a>
+        </div>
+      </div></article>`;
+  } else {
+    card = `<div class="rnd-empty" id="rnd-card">No entries match these filters.</div>`;
+  }
+
+  const prev = _rnd.hist.slice().reverse().filter(id => id !== _rnd.cur).slice(0, 5).map(id => DATA.find(x => x.id === id)).filter(Boolean);
+  const prevHtml = prev.length ? `<section class="rnd-prev"><h2>Previous rolls</h2><ul>${prev.map(x =>
+    `<li><button type="button" data-id="${esc(x.id)}" onclick="rndShow(this.dataset.id)"><span class="t">${esc(x.title)}</span><span class="m">${esc(x.game_code)} · ${fmtN(x.downloads || 0)} dl · ★ ${esc(String(x.rating || '—'))}</span></button></li>`).join('')}</ul></section>` : '';
+
+  document.getElementById('grid').innerHTML = `<div class="rnd-wrap">
+    <h1 class="rnd-hdr">Random</h1>
+    <div class="rnd-sub">Roll a config. Narrow it by game, category or tag, or leave them all open.</div>
+    <div class="rnd-panel">
+      <div class="rnd-field"><label for="rnd-game">Game</label><select id="rnd-game" onchange="rndFilter('game', this.value)">${gameOpts}</select></div>
+      <div class="rnd-field"><label for="rnd-cat">Category</label><select id="rnd-cat" onchange="rndFilter('cat', this.value)">${rndOptions(new Map(cats), _rnd.cat, 'Any category')}</select></div>
+      <div class="rnd-field"><label for="rnd-tag">Tag</label><select id="rnd-tag" onchange="rndFilter('tag', this.value)">${rndOptions(new Map(tags), _rnd.tag, 'Any tag')}</select></div>
+      <div class="rnd-actions">
+        <button type="button" class="rnd-roll" id="rnd-roll" onclick="rndRoll()"${pool.length ? '' : ' disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Roll</button>
+        <button type="button" class="gal-pill" onclick="rndClear()">Clear</button>
+      </div>
+      <div class="rnd-pool" id="rnd-pool" aria-live="polite"><strong>${pool.length.toLocaleString()}</strong> ${pool.length === 1 ? 'item' : 'items'} in the pool</div>
+    </div>
+    ${card}${prevHtml}</div>`;
+  document.getElementById('pagination').innerHTML = '';
+  if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+}
+
+// Open the card's entry; Back returns to this page
+function rndOpen(ev) {
+  if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+  ev.preventDefault();
+  openEntry(ev.currentTarget.dataset.id);
+}
+
 // ── KEYBOARD SHORTCUTS ────────────────────────────────────────────────────────
 function showKeys() {
   const d = document.getElementById('keys-help');
@@ -1856,11 +2005,11 @@ function shortcut(e) {
   if (e.key === '/') {
     e.preventDefault();
     if (onItemPage()) closeEntry();
-    else if (curMode === 'about') goBrowse();
+    else if (curMode === 'about' || curMode === 'random') goBrowse();
     search.focus();
     search.select();
   } else if (e.key === 'r' || e.key === 'R') {
-    if (!e.repeat) randomEntry();
+    if (!e.repeat) { if (curMode === 'random' && !onItemPage()) rndRoll(); else randomEntry(); }
   } else if (e.key === '?') {
     e.preventDefault();
     showKeys();
