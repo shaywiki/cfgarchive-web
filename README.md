@@ -66,10 +66,14 @@ The app is one HTML file and one stylesheet, with no framework and no build step
 ### Features
 
 - Browse 13,804 entries across 13 games — filter by category, tag, sort, and search
-- **Gallery** — 5-column screenshot grid with lightbox, sourced from `cfggallery` R2 bucket
-- **Demos** — inline expandable demo list with weapon/map details, sourced from `cfgdemos` R2 bucket
+- **Screenshots** — responsive tile grid with lightbox, sourced from `cfggallery` R2 bucket
+- **Demos** — sortable demo list with weapon/map details, sourced from `cfgdemos` R2 bucket
+- **Random** — roll a config, optionally narrowed by game, category and tag, with a list of previous rolls
+- **Similar entries** on every item page, ranked by shared tags, title words and author
+- Keyboard shortcuts: `/` search, `R` random, `?` help
+- Dark "Tactical Vault" theme with a colour per game
 - Download counter tracks per-entry downloads since archive launch (separate from CFGFactory stats)
-- Mobile responsive — game chips, bottom navigation, 2-column grid at ≤640px
+- Mobile responsive — game chips, bottom navigation, adaptive grid
 
 ### Storage — Cloudflare R2
 
@@ -94,6 +98,7 @@ Metadata JSON files are served via a read-only Worker proxy at `meta.cfgarchive.
 Deployed via Cloudflare Pages connected to this repository.
 
 - Every merge to `main` → auto-deploys to production
+- Pushes to `dev` → preview at `dev.cfgarchive-web.pages.dev`
 - No build step — Cloudflare serves the files in this repository directly
 
 ### Download counter — Cloudflare Workers + KV

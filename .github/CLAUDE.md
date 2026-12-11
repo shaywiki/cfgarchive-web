@@ -12,8 +12,8 @@ Static SPA hosted on Cloudflare Pages. Files and metadata served from Cloudflare
 Admin tooling, architecture notes and the task tracker live in a separate private repository. This repo is public: keep admin, access and security details out of it.
 
 ## Branch strategy
-- `main` — production (`cfgarchive.net`), never push directly
-- `dev` — active development, push freely, confirm with user before pushing
+- `main` — production (`cfgarchive.net`), never push directly; merge `dev` through a pull request
+- `dev` — active development, confirm with user before pushing
 
 ## Repo structure
 ```
@@ -98,15 +98,36 @@ const esc = s => (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g
 Apply to: `e.title`, `byline(e)`, `e.author`, `e.uploader`, `e.description`, `e.game_code`, `e._raw_category`, `e.file_size`, tag values (`t`) in both text and `onclick` attributes. Numeric/date/ID fields (`e.rating`, `e.votes`, `e.upload_date`, `e.id`) do not need escaping.
 
 ## Design system
-- Dark-first "Tactical Vault" theme: Titillium Web, PT Sans, PT Mono
-- Per-game accent colours via `body[data-game="X"]` CSS custom properties
+- Dark-first "Tactical Vault" theme: Titillium Web, PT Sans, PT Mono. Colour tokens live in `:root` at the top of `styles.css`
+- Per-game accent colours via `body[data-game="X"]` or any element with `data-accent="X"` (CSS custom properties `--game-accent`, `--game-glow`, `--game-border`)
+- Light mode is planned but not built; the lightbox and text over screenshots must stay dark in both themes
 - No framework, no build step
+
+## Routes
+Hash routes, all handled by `handleHash()`; `setRoute()` pushes history and `leaveEntry()` closes an open item.
+- `#entry/<id>` — item page (existing shared links must keep working)
+- `#demos`, `#screenshots`, `#about`, `#random` — the `ROUTES` table
+- Empty hash — browse. Back from an item restores the previous results (`restoreBrowse()`); an item opened from the Random page returns to it (`_fromRandom`)
+
+## Random page and similar entries
+- `#random` (`setRandom()`, `renderRandom()`): game, category and tag filters with counts from `DATA` (hidden entries are never in `DATA`), Roll and Clear, a result card with historical CFGFactory stats, Download (`countDl`, production only) and Details, and the last five rolls (session only). Filters start from the current browse filters when opened from a button. It rolls once on first visit
+- `randomEntry()` jumps straight to an item from the current results; the `R` key calls it, except on the Random page where it rolls again
+- `similarEntries(e)` ranks same-game, same-category entries by shared tags, title words (rarer scores higher) and author, falling back to the category's most downloaded; shown under every item
+
+## Keyboard shortcuts
+`shortcut()`: `/` focus search, `R` random, `?` help dialog, Esc closes an item or clears search, arrow keys step through images. Ignored while typing or when the lightbox or help is open; the lightbox has its own handler.
+
+## Page sizes
+Tiles and screenshot grids round the page size up so the last row is full (`gridColumns()`, `roundToRows()`, `fitPage()`, re-fitted by a `ResizeObserver` on `#grid-scroll`). List view is exact.
+
+## Scraped text
+`decodeFields()` decodes HTML entities (twice, for double-encoded titles) in titles, authors and uploaders for entries, demos and screenshots after the hidden and blank-title filters. Display still goes through `esc()` or `textContent`.
 
 ## Gallery section
 `gallery-index.json` lazy-fetched from cfgmeta on first Gallery section open. `curMode = 'gallery'` sentinel separates gallery render path from archive path.
 
-- 5-column 16:9 tile grid, game filter pills (COD4 default), hover overlay (title + author)
-- IntersectionObserver lazy loading, pagination 25/50/100 (default 50)
+- Section is called **Screenshots** in the UI. Responsive 16:9 tile grid, game filter pills (COD4 default), hover overlay (title + author). No view-count sorting (no view data)
+- IntersectionObserver lazy loading, pagination 25/50/100 (default 50, rounded up to full rows)
 - Lightbox: full image, info bar (game pill + title + author + `★ rating · N votes` + download button), prev/next, ESC/←/→ keyboard nav
 - Votes/rating read from gallery entry's own `rating`/`votes` fields (not from archive DATA — gallery IDs are numeric and don't match archive entry IDs)
 - Image URL: `${GALLERY_R2}/{local_images[0]}`
@@ -124,7 +145,7 @@ Apply to: `e.title`, `byline(e)`, `e.author`, `e.uploader`, `e.description`, `e.
 `onSearch()` routes by `curMode` — archive Fuse, demo Fuse (`demoFuse`), or gallery Fuse (`galFuse`) depending on active view. `setSearchPlaceholder(mode)` clears the search input and sets the placeholder text ("Search demos…" / "Search screenshots…" / "Search configs…"). Called in `setGallery()`, `setDemos()`, `setGame()`, `setCat()`.
 
 ## Tile grid (all games)
-All games support a 5-column 16:9 tile layout. A Tiles/Cards toggle chip in the grid toolbar switches between layouts; `cardStyle` state (`'tile'` | `'card'`) is persisted to `localStorage` as `cfgarchive_cardstyle` (default: `'tile'`).
+All games support a responsive 16:9 tile layout (column count follows the width). A Tiles/Cards toggle chip in the grid toolbar switches between layouts; `cardStyle` state (`'tile'` | `'card'`) is persisted to `localStorage` as `cfgarchive_cardstyle` (default: `'tile'`).
 
 - CSS: `.gal-tile.arc-tile` — image in `.gal-tile-img` (16:9), `.gal-tile-label` below with title/author/downloads/rating/ctag chips
 - ctag chips call `openEntry(id)` directly — not `toggleTag()` — so Back button always restores the pre-entry browse state
