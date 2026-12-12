@@ -18,7 +18,7 @@ CFGFactory hosted community-created content for Call of Duty 4, GTA IV, and othe
 |---|---|---|
 | `cfgdownloads` | Config files, weapon skins, maps, mods, custom models | 13,804 |
 | `cfggallery` | Gallery images and screenshots | ~3,300 |
-| `cfgdemos` | Demo files | 409 |
+| `cfgdemos` | Demo files | 134 |
 
 ### Games covered
 
@@ -44,7 +44,8 @@ CFGFactory hosted community-created content for Call of Duty 4, GTA IV, and othe
 
 ```
 cfgarchive-web/
-├── index.html          ← main SPA (single-file, no build step)
+├── index.html          ← main SPA: markup and JS (no build step)
+├── styles.css          ← all styling
 ├── sw.js               ← service worker (metadata caching)
 ├── _headers            ← Cloudflare Pages security headers
 ├── robots.txt
@@ -56,7 +57,7 @@ cfgarchive-web/
         └── report.md   ← issue template for site reports
 ```
 
-The app is a single HTML file with no framework and no build step. It fetches `index.json` from Cloudflare R2 at runtime.
+The app is one HTML file and one stylesheet, with no framework and no build step. It fetches `index.json` from Cloudflare R2 at runtime.
 
 ---
 
@@ -65,10 +66,14 @@ The app is a single HTML file with no framework and no build step. It fetches `i
 ### Features
 
 - Browse 13,804 entries across 13 games — filter by category, tag, sort, and search
-- **Gallery** — 5-column screenshot grid with lightbox, sourced from `cfggallery` R2 bucket
-- **Demos** — inline expandable demo list with weapon/map details, sourced from `cfgdemos` R2 bucket
+- **Screenshots** — responsive tile grid with lightbox, sourced from `cfggallery` R2 bucket
+- **Demos** — sortable demo list with weapon/map details, sourced from `cfgdemos` R2 bucket
+- **Random** — roll a config, optionally narrowed by game, category and tag, with a list of previous rolls
+- **Similar entries** on every item page, ranked by shared tags, title words and author
+- Keyboard shortcuts: `/` search, `R` random, `?` help
+- Dark "Tactical Vault" theme with a colour per game
 - Download counter tracks per-entry downloads since archive launch (separate from CFGFactory stats)
-- Mobile responsive — sidebar overlay, hamburger toggle, 2-column grid at ≤640px
+- Mobile responsive — game chips, bottom navigation, adaptive grid
 
 ### Storage — Cloudflare R2
 
@@ -78,7 +83,7 @@ All archive files are served from Cloudflare R2 with zero egress cost.
 |---|---|---|
 | `cfgdownloads` | `files.cfgarchive.net` | Download files + thumbnails, organised folder structure |
 | `cfggallery` | `gallery.cfgarchive.net` | Gallery screenshots (~3,300 images) |
-| `cfgdemos` | `demos.cfgarchive.net` | Demo files (409 demos) |
+| `cfgdemos` | `demos.cfgarchive.net` | Demo files (134 demos) |
 
 **Blob URL pattern** (uses `r2_folder` / `r2_file` / `image_count` from index.json):
 ```
@@ -93,6 +98,7 @@ Metadata JSON files are served via a read-only Worker proxy at `meta.cfgarchive.
 Deployed via Cloudflare Pages connected to this repository.
 
 - Every merge to `main` → auto-deploys to production
+- Pushes to `dev` → preview at `dev.cfgarchive-web.pages.dev`
 - No build step — Cloudflare serves the files in this repository directly
 
 ### Download counter — Cloudflare Workers + KV
